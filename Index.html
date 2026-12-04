@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>NotulisAI - Notulen Meeting</title>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0f172a; color: #e2e8f0; min-height: 100vh;
+    padding: 12px; padding-bottom: 100px;
+  }
+  .container { max-width: 700px; margin: 0 auto; }
+  h1 { font-size: 20px; margin-bottom: 4px; color: #38bdf8; }
+  .subtitle { font-size: 12px; color: #94a3b8; margin-bottom: 16px; }
+
+  .card {
+    background: #1e293b; border-radius: 12px; padding: 16px;
+    margin-bottom: 12px; border: 1px solid #334155;
+  }
+  .card h2 { font-size: 14px; color: #38bdf8; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px; margin-top: 8px; }
+  input, textarea, select {
+    width: 100%; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid #334155; background: #0f172a; color: #e2e8f0;
+    font-size: 14px; font-family: inherit;
+  }
+  input:focus, textarea:focus { outline: none; border-color: #38bdf8; }
+
+  .btn {
+    padding: 12px 20px; border-radius: 8px; border: none;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    transition: all 0.2s; display: inline-flex; align-items: center;
+    justify-content: center; gap: 6px;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: #38bdf8; color: #0f172a; }
+  .btn-danger { background: #ef4444; color: white; }
+  .btn-success { background: #10b981; color: white; }
+  .btn-secondary { background: #475569; color: white; }
+  .btn-small { padding: 6px 12px; font-size: 12px; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .btn-row .btn { flex: 1; min-width: 120px; }
+
+  .rec-indicator {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 14px; color: #ef4444; font-weight: 600; margin-bottom: 12px;
+  }
+  .dot {
+    width: 12px; height: 12px; background: #ef4444; border-radius: 50%;
+    animation: pulse 1s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  .transcript-box {
+    background: #0f172a; border-radius: 8px; padding: 12px;
+    max-height: 300px; overflow-y: auto; font-size: 13px;
+    line-height: 1.6; border: 1px solid #334155;
+  }
+  .transcript-line { margin-bottom: 8px; padding: 6px; border-radius: 6px; }
+  .transcript-line.interim { color: #64748b; font-style: italic; }
+  .transcript-line .time { color: #38bdf8; font-size: 11px; margin-right: 6px; }
+
+  .notes-box { background: #0f172a; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.7; }
+  .notes-box h3 { color: #38bdf8; font-size: 13px; margin: 12px 0 6px; }
+  .notes-box h3:first-child { margin-top: 0; }
+  .notes-box ul { padding-left: 20px; }
+  .notes-box li { margin-bottom: 4px; }
+  .action-item {
+    background: #1e293b; border-left: 3px solid #10b981;
+    padding: 8px 10px; border-radius: 4px; margin-bottom: 6px;
+  }
+  .action-item strong { color: #10b981; }
+
+  .status { font-size: 12px; padding: 8px 12px; border-radius: 6px; margin-top: 8px; }
+  .status.info { background: #1e3a8a; color: #93c5fd; }
+  .status.error { background: #7f1d1d; color: #fca5a5; }
+  .status.success { background: #064e3b; color: #6ee7b7; }
+
+  .tabs { display: flex; gap: 4px; margin-bottom: 12px; overflow-x: auto; }
+  .tab {
+    flex: 1; min-width: 80px; padding: 8px; text-align: center; font-size: 12px;
+    background: #0f172a; border-radius: 6px; cursor: pointer; color: #94a3b8;
+    white-space: nowrap;
+  }
+  .tab.active { background: #38bdf8; color: #0f172a; font-weight: 600; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  .sticky-actions {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: #1e293b; padding: 12px; border-top: 1px solid #334155;
+    display: flex; gap: 8px; z-index: 100;
+  }
+  .sticky-actions .btn { flex: 1; }
+  .hidden { display: none !important; }
+
+  /* History list */
+  .history-item {
+    background: #0f172a; border: 1px solid #334155; border-radius: 8px;
+    padding: 12px; margin-bottom: 8px; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .history-item:hover { border-color: #38bdf8; }
+  .history-item:active { transform: scale(0.99); }
+  .history-title { font-weight: 600; font-size: 14px; color: #e2e8f0; margin-bottom: 4px; }
+  .history-meta { font-size: 11px; color: #94a3b8; display: flex; gap: 10px; flex-wrap: wrap; }
+  .history-meta span { display: inline-flex; align-items: center; gap: 3px; }
+  .history-actions { display: flex; gap: 6px; margin-top: 8px; }
+  .history-actions .btn { padding: 4px 10px; font-size: 11px; }
+
+  .empty-state {
+    text-align: center; padding: 30px 20px; color: #64748b;
+  }
+  .empty-state .icon { font-size: 40px; margin-bottom: 10px; }
+
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 10px;
+    font-size: 10px; background: #334155; color: #94a3b8;
+  }
+  .badge.done { background: #064e3b; color: #6ee7b7; }
+  .badge.recording { background: #7f1d1d; color: #fca5a5; }
+
+  .storage-bar {
+    font-size: 11px; color: #94a3b8; padding: 8px 12px;
+    background: #0f172a; border-radius: 6px; margin-top: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📝 NotulisAI</h1>
+  <p class="subtitle">Rekam meeting → transkrip → notulen → export</p>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="record">🎤 Rekam</div>
+    <div class="tab" data-tab="notes">📋 Notulen</div>
+    <div class="tab" data-tab="history">📚 Riwayat</div>
+    <div class="tab" data-tab="settings">⚙️ Setelan</div>
+  </div>
+
+  <!-- ============ TAB REKAM ============ -->
+  <div class="tab-content active" id="tab-record">
+    <div class="card">
+      <h2>Info Meeting</h2>
+      <label>Judul Meeting</label>
+      <input id="meetingTitle" placeholder="Contoh: Rapat Mingguan Tim Marketing">
+      <label>Tanggal</label>
+      <input id="meetingDate" type="datetime-local">
+      <label>Peserta (pisahkan koma)</label>
+      <input id="attendees" placeholder="Budi, Sari, Andi">
+    </div>
+
+    <div class="card">
+      <h2>Rekaman</h2>
+      <div id="recIndicator" class="rec-indicator hidden">
+        <div class="dot"></div> <span id="recTime">00:00:00</span>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-danger" id="btnStart" onclick="startRecording()">🎤 Mulai Rekam</button>
+        <button class="btn btn-secondary hidden" id="btnStop" onclick="stopRecording()">⏹ Stop & Simpan</button>
+      </div>
+      <div id="recStatus" class="status info">Siap merekam. Pastikan mic diizinkan browser.</div>
+    </div>
+
+    <div class="card">
+      <h2>Transkrip <span style="font-size:11px;color:#64748b;font-weight:400">(live)</span></h2>
+      <div class="transcript-box" id="transcriptBox">
+        <p style="color:#64748b;font-size:12px">Transkrip akan muncul di sini saat merekam...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ TAB NOTULEN ============ -->
+  <div class="tab-content" id="tab-notes">
+    <div class="card">
+      <h2>Notulen Otomatis</h2>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btnGenNotes" onclick="generateNotes()">🤖 Buat Notulen</button>
+      </div>
+      <div id="notesStatus" class="status info" style="display:none"></div>
+    </div>
+    <div class="card">
+      <h2>Hasil Notulen</h2>
+      <div class="notes-box" id="notesResult">
+        <p style="color:#64748b;font-size:12px">Belum ada notulen. Rekam meeting dulu, lalu klik "Buat Notulen".</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ TAB RIWAYAT ============ -->
+  <div class="tab-content" id="tab-history">
+    <div class="card">
+      <h2>Riwayat Meeting</h2>
+      <input id="searchHistory" placeholder="🔍 Cari judul meeting..." oninput="renderHistory()">
+      <div id="historyList" style="margin-top:12px">
+        <div class="empty-state">
+          <div class="icon">📭</div>
+          <p>Belum ada meeting tersimpan.</p>
+          <p style="font-size:11px;margin-top:6px">Rekam meeting pertama Anda di tab 🎤 Rekam.</p>
+        </div>
+      </div>
+      <div class="storage-bar" id="storageInfo">💾 Penyimpanan: 0 meeting</div>
+    </div>
+  </div>
+
+  <!-- ============ TAB SETELAN ============ -->
+  <div class="tab-content" id="tab-settings">
+    <div class="card">
+      <h2>Mode Transkripsi</h2>
+      <label>Metode</label>
+      <select id="trMethod" onchange="toggleApiFields()">
+        <option value="browser">🌐 Browser (Gratis, Web Speech API)</option>
+        <option value="whisper">🎯 OpenAI Whisper (Lebih akurat, berbayar)</option>
+      </select>
+      <div id="apiFields" class="hidden">
+        <label>OpenAI API Key</label>
+        <input id="openaiKey" type="password" placeholder="sk-...">
+        <p style="font-size:11px;color:#64748b;margin-top:6px">
+          Key disimpan di browser Anda saja (localStorage). Tidak dikirim ke server lain.
+        </p>
+      </div>
+      <p style="font-size:11px;color:#64748b;margin-top:12px">
+        💡 <b>Browser mode</b> hanya jalan di Chrome/Edge. Untuk meeting panjang, Whisper lebih stabil.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Backup & Restore</h2>
+      <p style="font-size:12px;color:#94a3b8;margin-bottom:8px">
+        Simpan semua meeting ke file JSON untuk backup atau pindah HP.
+      </p>
+      <div class="btn-row">
+        <button class="btn btn-secondary btn-small" onclick="exportBackup()">⬇️ Export Backup</button>
+        <button class="btn btn-secondary btn-small" onclick="document.getElementById('importFile').click()">⬆️ Import Backup</button>
+      </div>
+      <input type="file" id="importFile" accept=".json" class="hidden" onchange="importBackup(event)">
+    </div>
+
+    <div class="card">
+      <h2>Data</h2>
+      <div class="btn-row">
+        <button class="btn btn-danger" onclick="clearAllData()">🗑 Hapus Semua Data</button>
+      </div>
+      <p style="font-size:11px;color:#64748b;margin-top:8px">
+        ⚠️ Semua meeting tersimpan akan hilang permanen.
+      </p>
+    </div>
+  </div>
+</div>
+
+<div class="sticky-actions">
+  <button class="btn btn-primary" onclick="exportWord()">📄 Word</button>
+  <button class="btn btn-success" onclick="exportExcel()">📊 Excel</button>
+</div>
+
+<script>
+// ==================== STATE ====================
+let recognition = null;
+let isRecording = false;
+let transcriptLines = [];
+let recStartTime = null;
+let recTimerInterval = null;
+let currentNotes = null;
+let mediaStream = null;
+let audioChunks = [];
+let mediaRecorder = null;
+let currentMeetingId = null;   // ID meeting yang sedang aktif
+
+const STORAGE_KEY = 'notulis_meetings_v1';
+const MAX_MEETINGS = 100;      // batas simpan (localStorage ~5MB)
+
+// ==================== STORAGE ====================
+function loadMeetings() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  } catch (e) {
+    console.error('Load error:', e);
+    return [];
+  }
+}
+
+function saveMeetings(meetings) {
+  try {
+    // Batasi jumlah
+    if (meetings.length > MAX_MEETINGS) {
+      meetings = meetings.slice(0, MAX_MEETINGS);
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(meetings));
+    updateStorageInfo();
+    return true;
+  } catch (e) {
+    if (e.name === 'QuotaExceededError') {
+      alert('⚠️ Penyimpanan penuh! Hapus beberapa meeting lama di tab Riwayat.');
+    } else {
+      console.error('Save error:', e);
+    }
+    return false;
+  }
+}
+
+function saveCurrentMeeting() {
+  const info = getMeetingInfo();
+  const meetings = loadMeetings();
+
+  const meetingData = {
+    id: currentMeetingId || 'mtg_' + Date.now(),
+    title: info.title,
+    date: info.date,
+    attendees: info.attendees,
+    transcript: transcriptLines,
+    notes: currentNotes,
+    duration: recStartTime ? Math.floor((Date.now() - recStartTime) / 1000) : 0,
+    updatedAt: new Date().toISOString(),
+    createdAt: currentMeetingId
+      ? (meetings.find(m => m.id === currentMeetingId)?.createdAt || new Date().toISOString())
+      : new Date().toISOString()
+  };
+
+  const idx = meetings.findIndex(m => m.id === meetingData.id);
+  if (idx >= 0) meetings[idx] = meetingData;
+  else meetings.unshift(meetingData);
+
+  if (saveMeetings(meetings)) {
+    currentMeetingId = meetingData.id;
+    return true;
+  }
+  return false;
+}
+
+function updateStorageInfo() {
+  const meetings = loadMeetings();
+  const el = document.getElementById('storageInfo');
+  if (!el) return;
+  const bytes = new Blob([localStorage.getItem(STORAGE_KEY) || '']).size;
+  const kb = (bytes / 1024).toFixed(1);
+  el.textContent = `💾 ${meetings.length} meeting tersimpan • ${kb} KB / ~5000 KB`;
+}
+
+// ==================== INIT ====================
+document.addEventListener('DOMContentLoaded', () => {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  document.getElementById('meetingDate').value = now.toISOString().slice(0, 16);
+
+  const savedKey = localStorage.getItem('openaiKey');
+  if (savedKey) document.getElementById('openaiKey').value = savedKey;
+  const savedMethod = localStorage.getItem('trMethod');
+  if (savedMethod) {
+    document.getElementById('trMethod').value = savedMethod;
+    toggleApiFields();
+  }
+
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+      if (tab.dataset.tab === 'history') renderHistory();
+    });
+  });
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    document.getElementById('recStatus').className = 'status error';
+    document.getElementById('recStatus').textContent =
+      '⚠️ Browser ini tidak mendukung Web Speech API. Gunakan Chrome/Edge, atau pilih mode Whisper di Setelan.';
+  }
+
+  updateStorageInfo();
+  renderHistory();
+});
+
+function toggleApiFields() {
+  const method = document.getElementById('trMethod').value;
+  document.getElementById('apiFields').classList.toggle('hidden', method !== 'whisper');
+  localStorage.setItem('trMethod', method);
+}
+
+// ==================== RECORDING ====================
+async function startRecording() {
+  const method = document.getElementById('trMethod').value;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if (method === 'browser' && !SR) {
+    alert('Browser tidak mendukung Web Speech API. Pilih Whisper di Setelan, atau buka di Chrome.');
+    return;
+  }
+
+  // Reset meeting baru kalau judul kosong
+  if (!document.getElementById('meetingTitle').value.trim()) {
+    document.getElementById('meetingTitle').value = 'Meeting ' + new Date().toLocaleString('id-ID');
+  }
+  transcriptLines = [];
+  currentNotes = null;
+  currentMeetingId = null;
+  document.getElementById('notesResult').innerHTML =
+    '<p style="color:#64748b;font-size:12px">Belum ada notulen.</p>';
+  renderTranscript();
+
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioChunks = [];
+    mediaRecorder = new MediaRecorder(mediaStream, { mimeType: 'audio/webm' });
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+    mediaRecorder.start(1000);
+  } catch (err) {
+    alert('Tidak bisa akses mic: ' + err.message);
+    return;
+  }
+
+  if (method === 'browser') {
+    recognition = new SR();
+    recognition.lang = 'id-ID';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+
+    recognition.onresult = (event) => {
+      let finalText = '';
+      let interimText = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const t = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalText += t + ' ';
+        else interimText += t;
+      }
+      if (finalText) {
+        const now = new Date();
+        const time = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+        transcriptLines.push({ time, text: finalText.trim(), final: true });
+        renderTranscript();
+      }
+      if (interimText) {
+        const el = document.getElementById('transcriptBox');
+        let interimEl = document.getElementById('interimLine');
+        if (!interimEl) {
+          interimEl = document.createElement('div');
+          interimEl.id = 'interimLine';
+          interimEl.className = 'transcript-line interim';
+          el.appendChild(interimEl);
+        }
+        interimEl.textContent = '… ' + interimText;
+        el.scrollTop = el.scrollHeight;
+      }
+    };
+
+    recognition.onerror = (e) => {
+      console.warn('Recognition error:', e.error);
+      if (e.error === 'no-speech') return;
+      if (isRecording) setTimeout(() => { try { recognition.start(); } catch(_) {} }, 500);
+    };
+
+    recognition.onend = () => {
+      if (isRecording) { try { recognition.start(); } catch(_) {} }
+    };
+
+    try { recognition.start(); } catch (e) { console.warn(e); }
+  }
+
+  isRecording = true;
+  recStartTime = Date.now();
+  document.getElementById('btnStart').classList.add('hidden');
+  document.getElementById('btnStop').classList.remove('hidden');
+  document.getElementById('recIndicator').classList.remove('hidden');
+  document.getElementById('recStatus').className = 'status info';
+  document.getElementById('recStatus').textContent =
+    method === 'browser' ? '🔴 Merekam & transkripsi live...' : '🔴 Merekam audio...';
+
+  recTimerInterval = setInterval(updateRecTime, 1000);
+}
+
+function updateRecTime() {
+  if (!recStartTime) return;
+  const elapsed = Math.floor((Date.now() - recStartTime) / 1000);
+  const h = String(Math.floor(elapsed / 3600)).padStart(2, '0');
+  const m = String(Math.floor((elapsed % 3600) / 60)).padStart(2, '0');
+  const s = String(elapsed % 60).padStart(2, '0');
+  document.getElementById('recTime').textContent = `${h}:${m}:${s}`;
+}
+
+async function stopRecording() {
+  isRecording = false;
+  clearInterval(recTimerInterval);
+
+  if (recognition) { try { recognition.stop(); } catch(_) {} recognition = null; }
+
+  const method = document.getElementById('trMethod').value;
+  let audioBlob = null;
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+    audioBlob = await new Promise(resolve => {
+      mediaRecorder.onstop = () => resolve(new Blob(audioChunks, { type: 'audio/webm' }));
+      mediaRecorder.stop();
+    });
+  }
+  if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); }
+
+  document.getElementById('btnStart').classList.remove('hidden');
+  document.getElementById('btnStop').classList.add('hidden');
+  document.getElementById('recIndicator').classList.add('hidden');
+
+  if (method === 'whisper' && audioBlob) {
+    document.getElementById('recStatus').className = 'status info';
+    document.getElementById('recStatus').textContent = '⏳ Mengirim audio ke Whisper...';
+    try {
+      await transcribeWithWhisper(audioBlob);
+      document.getElementById('recStatus').className = 'status success';
+      document.getElementById('recStatus').textContent = '✅ Transkrip Whisper selesai.';
+    } catch (e) {
+      document.getElementById('recStatus').className = 'status error';
+      document.getElementById('recStatus').textContent = '❌ Whisper gagal: ' + e.message;
+    }
+  } else {
+    document.getElementById('recStatus').className = 'status success';
+    document.getElementById('recStatus').textContent = '✅ Rekaman selesai.';
+  }
+
+  // Auto-save ke localStorage
+  if (transcriptLines.length > 0) {
+    if (saveCurrentMeeting()) {
+      document.getElementById('recStatus').textContent += ' 💾 Tersimpan di riwayat.';
+      updateStorageInfo();
+      renderHistory();
+    }
+  }
+}
+
+async function transcribeWithWhisper(audioBlob) {
+  const key = document.getElementById('openaiKey').value.trim();
+  if (!key) throw new Error('API key OpenAI belum diisi di Setelan.');
+  localStorage.setItem('openaiKey', key);
+
+  const form = new FormData();
+  form.append('file', audioBlob, 'audio.webm');
+  form.append('model', 'whisper-1');
+  form.append('language', 'id');
+
+  const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + key },
+    body: form
+  });
+  if (!res.ok) throw new Error((await res.text()).slice(0, 200));
+  const data = await res.json();
+  const now = new Date();
+  const time = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  transcriptLines.push({ time, text: data.text.trim(), final: true });
+  renderTranscript();
+}
+
+function renderTranscript() {
+  const box = document.getElementById('transcriptBox');
+  box.innerHTML = '';
+  if (transcriptLines.length === 0) {
+    box.innerHTML = '<p style="color:#64748b;font-size:12px">Belum ada transkrip.</p>';
+    return;
+  }
+  transcriptLines.forEach(line => {
+    const div = document.createElement('div');
+    div.className = 'transcript-line';
+    div.innerHTML = `<span class="time">[${line.time}]</span>${escapeHtml(line.text)}`;
+    box.appendChild(div);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+
+// ==================== GENERATE NOTES ====================
+async function generateNotes() {
+  if (transcriptLines.length === 0) {
+    alert('Transkrip masih kosong. Rekam meeting dulu.');
+    return;
+  }
+  const method = document.getElementById('trMethod').value;
+  if (method !== 'whisper') {
+    alert('Generate notulen butuh OpenAI (LLM). Pilih mode Whisper di Setelan & isi API key.');
+    return;
+  }
+  const key = document.getElementById('openaiKey').value.trim();
+  if (!key) { alert('Isi API key OpenAI dulu di Setelan.'); return; }
+
+  const btn = document.getElementById('btnGenNotes');
+  btn.disabled = true; btn.textContent = '⏳ Memproses...';
+  const statusEl = document.getElementById('notesStatus');
+  statusEl.style.display = 'block';
+  statusEl.className = 'status info';
+  statusEl.textContent = 'Menghubungi GPT...';
+
+  const fullText = transcriptLines.map(l => l.text).join('\n');
+
+  try {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + key
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content:
+`Kamu adalah notulis profesional. Dari transkrip meeting Bahasa Indonesia, hasilkan JSON dengan struktur PERSIS:
+{
+  "summary": "ringkasan 3-5 kalimat",
+  "key_points": ["poin 1", "poin 2"],
+  "action_items": [{"task": "...", "pic": "...", "deadline": "..."}],
+  "decisions": ["keputusan 1"]
+}
+Jika info tidak ada, kosongkan array. Jangan tambahkan teks di luar JSON.` },
+          { role: 'user', content: 'Transkrip:\n' + fullText }
+        ],
+        temperature: 0.3
+      })
+    });
+    if (!res.ok) throw new Error((await res.text()).slice(0, 200));
+    const data = await res.json();
+    const notes = JSON.parse(data.choices[0].message.content);
+    currentNotes = notes;
+    renderNotes(notes);
+    // Auto-save setelah generate notes
+    if (saveCurrentMeeting()) {
+      statusEl.textContent = '✅ Notulen dibuat & tersimpan.';
+      updateStorageInfo();
+    } else {
+      statusEl.textContent = '✅ Notulen dibuat.';
+    }
+    statusEl.className = 'status success';
+  } catch (e) {
+    statusEl.className = 'status error';
+    statusEl.textContent = '❌ Gagal: ' + e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = '🤖 Buat Notulen';
+  }
+}
+
+function renderNotes(notes) {
+  const el = document.getElementById('notesResult');
+  let html = '';
+  html += `<h3>📌 Ringkasan</h3><p>${escapeHtml(notes.summary || '-')}</p>`;
+  if (notes.key_points?.length) {
+    html += `<h3>🔑 Poin Penting</h3><ul>` +
+      notes.key_points.map(p => `<li>${escapeHtml(p)}</li>`).join('') + `</ul>`;
+  }
+  if (notes.decisions?.length) {
+    html += `<h3>✅ Keputusan</h3><ul>` +
+      notes.decisions.map(d => `<li>${escapeHtml(d)}</li>`).join('') + `</ul>`;
+  }
+  if (notes.action_items?.length) {
+    html += `<h3>🎯 Action Items</h3>`;
+    notes.action_items.forEach(a => {
+      html += `<div class="action-item">
+        <strong>${escapeHtml(a.task || '-')}</strong><br>
+        PIC: ${escapeHtml(a.pic || '-')} | Deadline: ${escapeHtml(a.deadline || '-')}
+      </div>`;
+    });
+  }
+  el.innerHTML = html;
+  document.querySelector('.tab[data-tab="notes"]').click();
+}
+
+// ==================== HISTORY ====================
+function renderHistory() {
+  const meetings = loadMeetings();
+  const search = (document.getElementById('searchHistory')?.value || '').toLowerCase();
+  const filtered = search
+    ? meetings.filter(m =>
+        m.title.toLowerCase().includes(search) ||
+        (m.notes?.summary || '').toLowerCase().includes(search) ||
+        (m.transcript || []).some(t => t.text.toLowerCase().includes(search)))
+    : meetings;
+
+  const list = document.getElementById('historyList');
+  if (filtered.length === 0) {
+    list.innerHTML = `<div class="empty-state">
+      <div class="icon">📭</div>
+      <p>${search ? 'Tidak ada meeting yang cocok.' : 'Belum ada meeting tersimpan.'}</p>
+    </div>`;
+    return;
+  }
+
+  list.innerHTML = filtered.map(m => {
+    const date = new Date(m.date || m.createdAt).toLocaleString('id-ID', {
+      day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+    const dur = m.duration ? formatDuration(m.duration) : '—';
+    const status = m.notes ? '<span class="badge done">✓ Notulen</span>' : '<span class="badge">Transkrip</span>';
+    return `<div class="history-item" onclick="openMeeting('${m.id}')">
+      <div class="history-title">${escapeHtml(m.title)}</div>
+      <div class="history-meta">
+        <span>📅 ${date}</span>
+        <span>⏱ ${dur}</span>
+        <span>💬 ${(m.transcript || []).length} baris</span>
+        ${status}
+      </div>
+      <div class="history-actions" onclick="event.stopPropagation()">
+        <button class="btn btn-primary btn-small" onclick="openMeeting('${m.id}')">Buka</button>
+        <button class="btn btn-danger btn-small" onclick="deleteMeeting('${m.id}')">Hapus</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function openMeeting(id) {
+  const meetings = loadMeetings();
+  const m = meetings.find(x => x.id === id);
+  if (!m) return;
+
+  currentMeetingId = m.id;
+  transcriptLines = m.transcript || [];
+  currentNotes = m.notes || null;
+
+  document.getElementById('meetingTitle').value = m.title || '';
+  document.getElementById('meetingDate').value = m.date ? m.date.slice(0, 16) : '';
+  document.getElementById('attendees').value = m.attendees || '';
+
+  renderTranscript();
+  if (currentNotes) {
+    renderNotes(currentNotes);
+  } else {
+    document.getElementById('notesResult').innerHTML =
+      '<p style="color:#64748b;font-size:12px">Meeting ini belum punya notulen. Klik "Buat Notulen" di atas.</p>';
+    document.querySelector('.tab[data-tab="record"]').click();
+  }
+
+  document.getElementById('recStatus').className = 'status success';
+  document.getElementById('recStatus').textContent = '📂 Meeting dibuka dari riwayat.';
+}
+
+function deleteMeeting(id) {
+  if (!confirm('Hapus meeting ini? Tidak bisa dibatalkan.')) return;
+  const meetings = loadMeetings().filter(m => m.id !== id);
+  saveMeetings(meetings);
+  if (currentMeetingId === id) {
+    currentMeetingId = null;
+    transcriptLines = [];
+    currentNotes = null;
+    document.getElementById('meetingTitle').value = '';
+    document.getElementById('attendees').value = '';
+    renderTranscript();
+    document.getElementById('notesResult').innerHTML =
+      '<p style="color:#64748b;font-size:12px">Belum ada notulen.</p>';
+  }
+  renderHistory();
+}
+
+function formatDuration(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
+// ==================== BACKUP / RESTORE ====================
+function exportBackup() {
+  const meetings = loadMeetings();
+  if (meetings.length === 0) { alert('Belum ada data untuk di-backup.'); return; }
+  const data = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    meetings
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  saveAs(blob, `notulis-backup-${new Date().toISOString().slice(0,10)}.json`);
+}
+
+function importBackup(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const data = JSON.parse(e.target.result);
+      const imported = data.meetings || data;
+      if (!Array.isArray(imported)) throw new Error('Format file tidak valid');
+
+      if (!confirm(`Import ${imported.length} meeting? Data akan digabung dengan yang ada.`)) return;
+
+      const existing = loadMeetings();
+      const existingIds = new Set(existing.map(m => m.id));
+      let added = 0;
+      imported.forEach(m => {
+        if (m.id && !existingIds.has(m.id)) {
+          existing.unshift(m);
+          added++;
+        }
+      });
+      existing.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      saveMeetings(existing);
+      renderHistory();
+      alert(`✅ Berhasil import ${added} meeting baru.`);
+    } catch (err) {
+      alert('❌ Gagal import: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = ''; // reset
+}
+
+function clearAllData() {
+  if (!confirm('⚠️ Hapus SEMUA meeting & API key? Tidak bisa dibatalkan!')) return;
+  if (!confirm('Yakin? Semua data akan hilang permanen.')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem('openaiKey');
+  transcriptLines = [];
+  currentNotes = null;
+  currentMeetingId = null;
+  document.getElementById('meetingTitle').value = '';
+  document.getElementById('attendees').value = '';
+  document.getElementById('openaiKey').value = '';
+  renderTranscript();
+  document.getElementById('notesResult').innerHTML =
+    '<p style="color:#64748b;font-size:12px">Belum ada notulen.</p>';
+  renderHistory();
+  updateStorageInfo();
+  alert('✅ Semua data dihapus.');
+}
+
+// ==================== EXPORT ====================
+function getMeetingInfo() {
+  return {
+    title: document.getElementById('meetingTitle').value.trim() || 'Meeting Tanpa Judul',
+    date: document.getElementById('meetingDate').value || new Date().toISOString(),
+    attendees: document.getElementById('attendees').value.trim()
+  };
+}
+
+function buildNotesData() {
+  if (currentNotes) return currentNotes;
+  return {
+    summary: transcriptLines.length ? 'Transkrip meeting (' + transcriptLines.length + ' baris).' : '-',
+    key_points: [],
+    action_items: [],
+    decisions: []
+  };
+}
+
+async function exportWord() {
+  if (!window.docx) { alert('Library docx belum termuat. Cek koneksi internet.'); return; }
+  const { Document, Packer, Paragraph, HeadingLevel } = window.docx;
+  const info = getMeetingInfo();
+  const notes = buildNotesData();
+
+  const children = [
+    new Paragraph({ text: 'NOTULEN MEETING', heading: HeadingLevel.TITLE }),
+    new Paragraph({ text: info.title, heading: HeadingLevel.HEADING_1 }),
+    new Paragraph({ text: 'Tanggal: ' + new Date(info.date).toLocaleString('id-ID') }),
+  ];
+  if (info.attendees) children.push(new Paragraph({ text: 'Peserta: ' + info.attendees }));
+  children.push(new Paragraph({ text: '' }));
+
+  children.push(new Paragraph({ text: 'Ringkasan', heading: HeadingLevel.HEADING_2 }));
+  children.push(new Paragraph({ text: notes.summary || '-' }));
+
+  if (notes.key_points?.length) {
+    children.push(new Paragraph({ text: 'Poin Penting', heading: HeadingLevel.HEADING_2 }));
+    notes.key_points.forEach(p => children.push(new Paragraph({ text: p, bullet: { level: 0 } })));
+  }
+  if (notes.decisions?.length) {
+    children.push(new Paragraph({ text: 'Keputusan', heading: HeadingLevel.HEADING_2 }));
+    notes.decisions.forEach(d => children.push(new Paragraph({ text: d, bullet: { level: 0 } })));
+  }
+  if (notes.action_items?.length) {
+    children.push(new Paragraph({ text: 'Action Items', heading: HeadingLevel.HEADING_2 }));
+    notes.action_items.forEach(a => {
+      children.push(new Paragraph({
+        text: `• ${a.task || '-'} — PIC: ${a.pic || '-'}, Deadline: ${a.deadline || '-'}`
+      }));
+    });
+  }
+
+  if (transcriptLines.length) {
+    children.push(new Paragraph({ text: 'Transkrip Lengkap', heading: HeadingLevel.HEADING_2 }));
+    transcriptLines.forEach(l => {
+      children.push(new Paragraph({ text: `[${l.time}] ${l.text}` }));
+    });
+  }
+
+  const doc = new Document({ sections: [{ children }] });
+  const blob = await Packer.toBlob(doc);
+  saveAs(blob, `Notulen-${sanitize(info.title)}.docx`);
+}
+
+async function exportExcel() {
+  if (!window.ExcelJS) { alert('Library exceljs belum termuat. Cek koneksi internet.'); return; }
+  const info = getMeetingInfo();
+  const notes = buildNotesData();
+  const wb = new ExcelJS.Workbook();
+
+  const s1 = wb.addWorksheet('Info Meeting');
+  s1.addRow(['Judul', info.title]);
+  s1.addRow(['Tanggal', new Date(info.date).toLocaleString('id-ID')]);
+  s1.addRow(['Peserta', info.attendees || '-']);
+  s1.getColumn(1).font = { bold: true };
+  s1.getColumn(1).width = 20;
+  s1.getColumn(2).width = 50;
+
+  const s2 = wb.addWorksheet('Ringkasan');
+  s2.addRow(['Ringkasan']).font = { bold: true, size: 14 };
+  s2.addRow([notes.summary || '-']);
+  s2.addRow([]);
+  if (notes.key_points?.length) {
+    s2.addRow(['Poin Penting']).font = { bold: true, size: 12 };
+    notes.key_points.forEach(p => s2.addRow(['•', p]));
+  }
+  if (notes.decisions?.length) {
+    s2.addRow([]);
+    s2.addRow(['Keputusan']).font = { bold: true, size: 12 };
+    notes.decisions.forEach(d => s2.addRow(['•', d]));
+  }
+  s2.getColumn(1).width = 5;
+  s2.getColumn(2).width = 80;
+
+  const s3 = wb.addWorksheet('Action Items');
+  s3.columns = [
+    { header: 'No', key: 'no', width: 6 },
+    { header: 'Task', key: 'task', width: 45 },
+    { header: 'PIC', key: 'pic', width: 18 },
+    { header: 'Deadline', key: 'deadline', width: 15 },
+    { header: 'Status', key: 'status', width: 12 }
+  ];
+  (notes.action_items || []).forEach((a, i) => {
+    s3.addRow({ no: i + 1, task: a.task || '-', pic: a.pic || '-', deadline: a.deadline || '-', status: 'Open' });
+  });
+  const headerRow = s3.getRow(1);
+  headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4472C4' } };
+
+  if (transcriptLines.length) {
+    const s4 = wb.addWorksheet('Transkrip');
+    s4.columns = [
+      { header: 'Waktu', key: 'time', width: 12 },
+      { header: 'Teks', key: 'text', width: 100 }
+    ];
+    transcriptLines.forEach(l => s4.addRow({ time: l.time, text: l.text }));
+    const h4 = s4.getRow(1);
+    h4.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    h4.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4472C4' } };
+  }
+
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  saveAs(blob, `Notulen-${sanitize(info.title)}.xlsx`);
+}
+
+// ==================== UTILS ====================
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function sanitize(s) { return s.replace(/[^a-z0-9]/gi, '_').slice(0, 50); }
+</script>
+</body>
+</html>
